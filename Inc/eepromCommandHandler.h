@@ -1,48 +1,58 @@
 /**
- * @file eepromCommandHandler.h
+ * @file    eepromCommandHandler.h
+ * @brief   Application-level API of the I2C EEPROM driver: raw reads and
+ *          writes, and sections that work as persistent FIFOs.
  *
+ * This is the only header application code needs to include.
  */
-#include "eepromProtocolHandler.h"
+#ifndef INC_EEPROMCOMMANDHANDLER_H_
+#define INC_EEPROMCOMMANDHANDLER_H_
+
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
-/**
- * @brief Section chunks where data can be saved (Two for now)
- *
- */
-typedef enum {
-  VOID,
-  SECTION1,
-  SECTION2,
+#include "eepromProtocolHandler.h"
+
+/** Sections of the EEPROM, each used as a FIFO */
+typedef enum
+{
+    SECTION_NONE = 0,
+    SECTION1,
+    SECTION2,
 } SectionPortion;
 
-/**
- * @brief To perform the operation whether read or write
- *
- */
-typedef enum {
-
-  READ = 0,
-  WRITE,
+/** Operation for EepromSectionHandlerCommand */
+typedef enum
+{
+    EEPROM_OP_READ = 0,
+    EEPROM_OP_WRITE,
 } EepromOperation;
 
+/** Bytes at the start of each section used to store its FIFO state. */
+#define EEPROM_SECTION_HEADER_SIZE 4U
+
+/** Restore each section's FIFO state from the EEPROM. Call once at start-up,
+ *  after the CubeMX GPIO and I2C initialisation. */
+EepromStatus EepromInitCommand(void);
+
+/** Raw access to any address. */
+EepromStatus EepromWriteCommand(uint16_t address, const uint8_t *buffer, uint16_t length);
+EepromStatus EepromReadCommand(uint16_t address, uint8_t *buffer, uint16_t length);
+
 /**
- * @brief Structure where pointers are used to track read and write
- *
+ * Append a record to a section (EEPROM_OP_WRITE) or take the oldest bytes
+ * from it (EEPROM_OP_READ). Records may have any length; reads return data in
+ * the order it was written. When everything written has been read, the
+ * section starts again from its beginning.
  */
-typedef struct {
-  uint8_t sectionLen;
-  uint16_t pendingEvent;
-  uint16_t writePointer;
-  uint16_t readPointer;
+EepromStatus EepromSectionHandlerCommand(EepromOperation operation, uint8_t section, uint8_t *buffer, uint16_t length);
 
-} eeprom_config_t;
+/** Bytes written to a section and not yet read. */
+uint16_t EepromSectionBytesStored(uint8_t section);
 
-//* Generic Functions
-void EepromInitCommand(void *arg);
-void EepromWriteCommand(uint16_t *reg_address, uint8_t *buffer,
-                        uint16_t length);
-void EepromReadCommand(uint16_t *reg_address, uint8_t *buffer, uint16_t length);
-void EepromSectionHandlerCommand(bool operation, uint8_t section,
-                                 uint8_t *buffer, uint16_t length);
-void EepromCheckPointerCommand(eeprom_config_t *pointer_status);
+/** Bytes that can still be written to a section. */
+uint16_t EepromSectionBytesFree(uint8_t section);
+
+/** Empty a section. */
+EepromStatus EepromSectionClear(uint8_t section);
+
+#endif /* INC_EEPROMCOMMANDHANDLER_H_ */
